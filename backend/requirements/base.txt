@@ -1,0 +1,4 @@
+Django>=5.2.8,<6.0
+djangorestframework>=3.16.1,<4.0
+psycopg[binary]>=3.2.10,<4.0
+django-environ>=0.12,<1.0
