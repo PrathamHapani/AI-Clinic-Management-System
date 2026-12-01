@@ -1,0 +1,22 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# React (later)
+node_modules/
+dist/
+
+# Local data and logs
+media/
+staticfiles/
+backups/
+*.log
+*.sqlite3
+*.dump
