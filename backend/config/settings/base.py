@@ -24,6 +24,8 @@ INSTALLED_APPS = [
     "apps.clinics",
     "apps.audit",
     "apps.notifications",
+    "apps.staff",
+    "apps.doctors",
 ]
 
 AUTH_USER_MODEL = "accounts.User"

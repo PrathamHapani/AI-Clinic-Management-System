@@ -2,7 +2,7 @@ from django.conf import settings
 from django.core.validators import RegexValidator
 from django.db import models
 
-from apps.core.models import TimeStampedModel
+from apps.core.models import ClinicOwnedModel, TimeStampedModel
 
 
 class Role(models.TextChoices):
@@ -49,3 +49,29 @@ class ClinicMembership(TimeStampedModel):
 
     def __str__(self):
         return f"{self.user} - {self.role} @ {self.clinic.code}"
+
+
+class NumberSequence(ClinicOwnedModel):
+    """
+    Per-clinic counters (invoice no., MRN, etc.).
+    Issue numbers via services.next_number() which locks the row.
+    """
+
+    kind = models.CharField(max_length=40)
+    period = models.CharField(max_length=20, blank=True, default="")
+    last_value = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["clinic", "kind", "period"],
+                name="clinics_numbersequence_unique",
+            ),
+            models.UniqueConstraint(
+                fields=["clinic", "id"],
+                name="clinics_numbersequence_clinic_id_uniq",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.clinic.code}:{self.kind}:{self.period or '-'}={self.last_value}"
