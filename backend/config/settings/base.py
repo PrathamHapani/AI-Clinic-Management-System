@@ -22,6 +22,8 @@ INSTALLED_APPS = [
     "apps.core",
     "apps.accounts",
     "apps.clinics",
+    "apps.audit",
+    "apps.notifications",
 ]
 
 AUTH_USER_MODEL = "accounts.User"
@@ -103,4 +105,5 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],
+    "EXCEPTION_HANDLER": "apps.audit.exception_handler.audit_exception_handler",
 }

@@ -8,6 +8,7 @@ from django.utils import timezone
 
 from apps.accounts.models import LoginThrottle, User
 from apps.accounts.two_factor import set_pending_2fa, user_requires_2fa
+from apps.audit.services import log_event
 
 GENERIC_AUTH_ERROR = "Invalid credentials."
 MAX_FAILURES = 5
@@ -74,11 +75,21 @@ def login_user(*, request, login_value: str, password: str) -> tuple[str, str | 
     """
     ip = client_ip(request)
     if is_locked(login_value=login_value, ip=ip):
+        log_event(
+            action="auth.login_failed",
+            ip=ip,
+            metadata={"reason": "locked"},
+        )
         return "error", GENERIC_AUTH_ERROR
 
     user = find_user_by_login(login_value)
     if user is None:
         register_failed_login(login_value=login_value, ip=ip)
+        log_event(
+            action="auth.login_failed",
+            ip=ip,
+            metadata={"reason": "unknown_user"},
+        )
         return "error", GENERIC_AUTH_ERROR
 
     if user.email and normalize_login(login_value) == user.email:
@@ -90,23 +101,39 @@ def login_user(*, request, login_value: str, password: str) -> tuple[str, str | 
 
     if authed is None:
         register_failed_login(login_value=login_value, ip=ip)
+        log_event(
+            action="auth.login_failed",
+            actor=user,
+            ip=ip,
+            metadata={"reason": "bad_password"},
+        )
         return "error", GENERIC_AUTH_ERROR
 
     clear_failed_logins(login_value=login_value, ip=ip)
     if user_requires_2fa(authed):
         set_pending_2fa(request, authed)
+        log_event(
+            action="auth.login_2fa_required",
+            actor=authed,
+            ip=ip,
+        )
         return TWO_FACTOR_REQUIRED, None
 
     login(request, authed, backend=AUTH_BACKEND)
+    log_event(action="auth.login", actor=authed, ip=ip)
     return "ok", None
 
 
 def complete_login_after_2fa(*, request, user: User) -> None:
     login(request, user, backend=AUTH_BACKEND)
+    log_event(action="auth.login", actor=user, ip=client_ip(request), metadata={"via": "2fa"})
 
 
 def logout_user(*, request) -> None:
+    actor = request.user if getattr(request.user, "is_authenticated", False) else None
+    ip = client_ip(request)
     logout(request)
+    log_event(action="auth.logout", actor=actor, ip=ip)
 
 
 def change_password(*, request, current_password: str, new_password: str) -> tuple[bool, str | None]:
