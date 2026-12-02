@@ -77,3 +77,26 @@ class LoginThrottle(models.Model):
 
     def __str__(self):
         return self.key
+
+
+class TwoFactorDevice(models.Model):
+    """
+    TOTP device for staff / platform admins.
+    Secret is stored at rest; production should encrypt this column (later hardening).
+    Recovery codes are stored as password hashes only.
+    """
+
+    user = models.OneToOneField(
+        User,
+        on_delete=models.CASCADE,
+        related_name="two_factor",
+    )
+    secret = models.CharField(max_length=64)
+    is_confirmed = models.BooleanField(default=False)
+    recovery_code_hashes = models.JSONField(default=list, blank=True)
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"2FA for {self.user_id} (confirmed={self.is_confirmed})"

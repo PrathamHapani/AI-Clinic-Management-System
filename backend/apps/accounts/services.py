@@ -7,11 +7,13 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.accounts.models import LoginThrottle, User
+from apps.accounts.two_factor import set_pending_2fa, user_requires_2fa
 
 GENERIC_AUTH_ERROR = "Invalid credentials."
 MAX_FAILURES = 5
 LOCK_MINUTES = 15
 AUTH_BACKEND = "django.contrib.auth.backends.ModelBackend"
+TWO_FACTOR_REQUIRED = "2fa_required"
 
 
 def normalize_login(value: str) -> str:
@@ -65,18 +67,19 @@ def client_ip(request) -> str | None:
     return request.META.get("REMOTE_ADDR")
 
 
-def login_user(*, request, login_value: str, password: str) -> tuple[bool, str | None]:
+def login_user(*, request, login_value: str, password: str) -> tuple[str, str | None]:
     """
-    Returns (ok, error_message). error_message is always generic when present.
+    Returns (status, error_or_none).
+    status is "ok", "2fa_required", or "error".
     """
     ip = client_ip(request)
     if is_locked(login_value=login_value, ip=ip):
-        return False, GENERIC_AUTH_ERROR
+        return "error", GENERIC_AUTH_ERROR
 
     user = find_user_by_login(login_value)
     if user is None:
         register_failed_login(login_value=login_value, ip=ip)
-        return False, GENERIC_AUTH_ERROR
+        return "error", GENERIC_AUTH_ERROR
 
     if user.email and normalize_login(login_value) == user.email:
         authed = authenticate(request, username=user.email, password=password)
@@ -87,11 +90,19 @@ def login_user(*, request, login_value: str, password: str) -> tuple[bool, str |
 
     if authed is None:
         register_failed_login(login_value=login_value, ip=ip)
-        return False, GENERIC_AUTH_ERROR
+        return "error", GENERIC_AUTH_ERROR
 
     clear_failed_logins(login_value=login_value, ip=ip)
+    if user_requires_2fa(authed):
+        set_pending_2fa(request, authed)
+        return TWO_FACTOR_REQUIRED, None
+
     login(request, authed, backend=AUTH_BACKEND)
-    return True, None
+    return "ok", None
+
+
+def complete_login_after_2fa(*, request, user: User) -> None:
+    login(request, user, backend=AUTH_BACKEND)
 
 
 def logout_user(*, request) -> None:

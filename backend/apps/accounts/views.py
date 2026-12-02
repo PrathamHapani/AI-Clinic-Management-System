@@ -4,17 +4,33 @@ from django.middleware.csrf import get_token
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from rest_framework import status
-from rest_framework.authentication import SessionAuthentication
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.accounts.models import TwoFactorDevice
 from apps.accounts.serializers import (
     ChangePasswordSerializer,
     LoginSerializer,
     MeUserSerializer,
+    TotpCodeSerializer,
+    TwoFactorVerifySerializer,
 )
-from apps.accounts.services import change_password, login_user, logout_user
+from apps.accounts.services import (
+    TWO_FACTOR_REQUIRED,
+    change_password,
+    complete_login_after_2fa,
+    login_user,
+    logout_user,
+)
+from apps.accounts.two_factor import (
+    begin_setup,
+    clear_pending_2fa,
+    confirm_setup,
+    pending_2fa_user,
+    verify_recovery_code,
+    verify_totp,
+)
 from apps.core.selectors import clinics_with_roles_for_user
 
 
@@ -70,13 +86,15 @@ class LoginView(APIView):
     def post(self, request):
         serializer = LoginSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        ok, error = login_user(
+        result, error = login_user(
             request=request,
             login_value=serializer.validated_data["login"],
             password=serializer.validated_data["password"],
         )
-        if not ok:
+        if result == "error":
             return Response({"detail": error}, status=status.HTTP_400_BAD_REQUEST)
+        if result == TWO_FACTOR_REQUIRED:
+            return Response({"detail": TWO_FACTOR_REQUIRED})
         return Response({"detail": "ok"})
 
 
@@ -101,4 +119,68 @@ class ChangePasswordView(APIView):
         )
         if not ok:
             return Response({"detail": error}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"detail": "ok"})
+
+
+class TwoFactorSetupView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        payload = begin_setup(user=request.user)
+        return Response(payload)
+
+
+class TwoFactorConfirmSetupView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        serializer = TotpCodeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            recovery_codes = confirm_setup(
+                user=request.user, code=serializer.validated_data["code"]
+            )
+        except TwoFactorDevice.DoesNotExist:
+            return Response(
+                {"detail": "Start setup first."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(
+            {
+                "detail": "ok",
+                "recovery_codes": recovery_codes,
+            }
+        )
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class TwoFactorVerifyView(APIView):
+    """Completes login after password step when 2FA is enabled."""
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = TwoFactorVerifySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = pending_2fa_user(request)
+        if user is None:
+            return Response(
+                {"detail": "No pending two-factor login."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        code = serializer.validated_data["code"]
+        if serializer.validated_data.get("use_recovery_code"):
+            ok = verify_recovery_code(user=user, code=code)
+        else:
+            ok = verify_totp(user=user, code=code)
+        if not ok:
+            return Response(
+                {"detail": "Invalid code."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        clear_pending_2fa(request)
+        complete_login_after_2fa(request=request, user=user)
         return Response({"detail": "ok"})

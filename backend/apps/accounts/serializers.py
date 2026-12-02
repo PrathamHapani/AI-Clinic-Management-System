@@ -25,3 +25,12 @@ class ChangePasswordSerializer(serializers.Serializer):
     def validate_new_password(self, value):
         validate_password(value, user=self.context["request"].user)
         return value
+
+
+class TotpCodeSerializer(serializers.Serializer):
+    code = serializers.CharField(min_length=6, max_length=16)
+
+
+class TwoFactorVerifySerializer(serializers.Serializer):
+    code = serializers.CharField(min_length=6, max_length=16)
+    use_recovery_code = serializers.BooleanField(default=False, required=False)
