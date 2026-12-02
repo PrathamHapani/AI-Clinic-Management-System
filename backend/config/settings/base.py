@@ -21,6 +21,7 @@ INSTALLED_APPS = [
     "rest_framework",
     "apps.core",
     "apps.accounts",
+    "apps.clinics",
 ]
 
 AUTH_USER_MODEL = "accounts.User"
