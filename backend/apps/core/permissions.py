@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from rest_framework.permissions import BasePermission
 
+from apps.core.services import has_permission
+
 
 class IsClinicMember(BasePermission):
     """
@@ -37,3 +39,27 @@ def has_role(*roles: str):
             return bool(allowed.intersection(getattr(request, "clinic_roles", frozenset())))
 
     return HasRole
+
+
+def HasClinicPermission(code: str):
+    """Factory: matrix-based permission check for a single code."""
+
+    class _HasClinicPermission(BasePermission):
+        message = "You do not have permission to perform this action."
+
+        def has_permission(self, request, view):
+            if not request.user or not request.user.is_authenticated:
+                return False
+            # Platform-admin-only codes (no clinic) still need auth; clinic-scoped
+            # codes require membership unless checking platform-only grants.
+            roles = getattr(request, "clinic_roles", frozenset())
+            clinic = getattr(request, "clinic", None)
+            return has_permission(
+                user=request.user,
+                clinic=clinic,
+                clinic_roles=roles,
+                code=code,
+            )
+
+    return _HasClinicPermission
+

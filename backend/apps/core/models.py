@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 from uuid6 import uuid7
 
 
@@ -39,3 +40,34 @@ class ClinicOwnedModel(TimeStampedModel):
 
     class Meta:
         abstract = True
+
+
+class EmergencyAccessGrant(TimeStampedModel):
+    """
+    Break-glass access for platform admins to patient data.
+    Legal note: confirm DPDP / clinical policy with a professional before production use.
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="emergency_grants",
+    )
+    clinic = models.ForeignKey(
+        "clinics.Clinic",
+        on_delete=models.CASCADE,
+        related_name="emergency_grants",
+    )
+    reason = models.CharField(max_length=500)
+    expires_at = models.DateTimeField()
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["user", "clinic", "expires_at"]),
+        ]
+
+    def is_active(self) -> bool:
+        if self.revoked_at is not None:
+            return False
+        return self.expires_at > timezone.now()
