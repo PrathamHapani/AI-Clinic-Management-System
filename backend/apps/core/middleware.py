@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import uuid
 
+from django.db import connection, transaction
+
+from apps.core.db import set_clinic_context
 from apps.core.selectors import active_memberships_for_clinic
 
 
@@ -10,6 +13,10 @@ class ClinicContextMiddleware:
     Turns header X-Clinic-ID into trusted request.clinic / request.clinic_roles.
     Must run AFTER AuthenticationMiddleware so request.user is set.
     Bad or unauthorized clinic id is ignored (clinic stays None).
+
+    Binds PostgreSQL RLS with SET LOCAL app.current_clinic.
+    ATOMIC_REQUESTS only wraps the view, so this middleware opens a transaction
+    when needed so SET LOCAL is not a no-op.
     """
 
     HEADER = "HTTP_X_CLINIC_ID"
@@ -34,7 +41,14 @@ class ClinicContextMiddleware:
                     request.clinic = memberships[0].clinic
                     request.clinic_roles = frozenset(m.role for m in memberships)
 
-        return self.get_response(request)
+        def run():
+            set_clinic_context(request.clinic.id if request.clinic else None)
+            return self.get_response(request)
+
+        if connection.in_atomic_block:
+            return run()
+        with transaction.atomic():
+            return run()
 
     @staticmethod
     def _parse_uuid(value: str):

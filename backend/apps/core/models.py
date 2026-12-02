@@ -71,3 +71,7 @@ class EmergencyAccessGrant(TimeStampedModel):
         if self.revoked_at is not None:
             return False
         return self.expires_at > timezone.now()
+
+
+# Import concrete RLS demo models so Django registers them with the core app.
+from apps.core.rls_models import ClinicIsolationProbe, ClinicIsolationProbeItem  # noqa: E402,F401
