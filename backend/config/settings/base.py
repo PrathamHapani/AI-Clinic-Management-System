@@ -18,6 +18,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django.contrib.postgres",
     "rest_framework",
     "apps.core",
     "apps.accounts",
@@ -27,6 +28,7 @@ INSTALLED_APPS = [
     "apps.staff",
     "apps.doctors",
     "apps.patients",
+    "apps.appointments",
 ]
 
 AUTH_USER_MODEL = "accounts.User"
