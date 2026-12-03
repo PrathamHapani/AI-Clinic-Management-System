@@ -1,14 +1,18 @@
 from __future__ import annotations
 
+from datetime import time
+from decimal import Decimal
+
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
 from apps.accounts.models import User
+from apps.billing.models import BillableService
 from apps.clinics.models import Clinic, ClinicMembership, Role
 from apps.core.db import set_clinic_context
-from datetime import time
-
 from apps.doctors.models import DoctorAvailability, DoctorProfile
+from apps.inventory.models import Item
+from apps.laboratory.models import LabTest, LabTestParameter
 from apps.staff.models import StaffProfile
 
 # Synthetic only — never real patient data.
@@ -90,6 +94,51 @@ class Command(BaseCommand):
                                 "is_active": True,
                             },
                         )
+
+            admin = User.objects.get(email=f"admin.{clinic.code.lower()}@example.com")
+            BillableService.objects.get_or_create(
+                clinic=clinic,
+                code="CONSULT",
+                defaults={
+                    "name": "Consultation",
+                    "price": Decimal("300.00"),
+                    "tax_rate": Decimal("0"),
+                    "created_by": admin,
+                },
+            )
+            lab_test, _ = LabTest.objects.get_or_create(
+                clinic=clinic,
+                code="GLU",
+                defaults={
+                    "name": "Glucose (FBS)",
+                    "price": Decimal("120.00"),
+                    "sample_type": "blood",
+                    "created_by": admin,
+                },
+            )
+            LabTestParameter.objects.get_or_create(
+                clinic=clinic,
+                test=lab_test,
+                name="Glucose",
+                defaults={
+                    "unit": "mg/dL",
+                    "ref_low": Decimal("70"),
+                    "ref_high": Decimal("110"),
+                    "created_by": admin,
+                },
+            )
+            Item.objects.get_or_create(
+                clinic=clinic,
+                sku="PCM500",
+                defaults={
+                    "name": "Paracetamol 500mg",
+                    "generic_name": "Paracetamol",
+                    "requires_prescription": False,
+                    "gst_rate": Decimal("12"),
+                    "reorder_level": Decimal("50"),
+                    "created_by": admin,
+                },
+            )
             self.stdout.write(self.style.SUCCESS(f"Seeded clinic {clinic.code}"))
 
         self.stdout.write(
