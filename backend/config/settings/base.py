@@ -32,6 +32,10 @@ INSTALLED_APPS = [
     "apps.files",
     "apps.medical_records",
     "apps.prescriptions",
+    "apps.laboratory",
+    "apps.billing",
+    "apps.inventory",
+    "apps.pharmacy",
     "apps.ai_assistant",
 ]
 
