@@ -6,7 +6,9 @@ from django.db import transaction
 from apps.accounts.models import User
 from apps.clinics.models import Clinic, ClinicMembership, Role
 from apps.core.db import set_clinic_context
-from apps.doctors.models import DoctorProfile
+from datetime import time
+
+from apps.doctors.models import DoctorAvailability, DoctorProfile
 from apps.staff.models import StaffProfile
 
 # Synthetic only — never real patient data.
@@ -65,7 +67,7 @@ class Command(BaseCommand):
                     },
                 )
                 if role == Role.DOCTOR:
-                    DoctorProfile.objects.get_or_create(
+                    profile, _ = DoctorProfile.objects.get_or_create(
                         clinic=clinic,
                         user=user,
                         defaults={
@@ -75,6 +77,19 @@ class Command(BaseCommand):
                             "is_active": True,
                         },
                     )
+                    for weekday in range(0, 5):
+                        DoctorAvailability.objects.get_or_create(
+                            clinic=clinic,
+                            doctor=profile,
+                            weekday=weekday,
+                            start_time=time(9, 0),
+                            end_time=time(13, 0),
+                            defaults={
+                                "slot_minutes": 15,
+                                "created_by": user,
+                                "is_active": True,
+                            },
+                        )
             self.stdout.write(self.style.SUCCESS(f"Seeded clinic {clinic.code}"))
 
         self.stdout.write(
