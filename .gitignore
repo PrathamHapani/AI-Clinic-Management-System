@@ -15,6 +15,7 @@ dist/
 
 # Local data and logs
 media/
+private_media/
 staticfiles/
 backups/
 *.log

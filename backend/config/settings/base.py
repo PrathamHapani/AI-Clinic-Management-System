@@ -29,7 +29,20 @@ INSTALLED_APPS = [
     "apps.doctors",
     "apps.patients",
     "apps.appointments",
+    "apps.files",
+    "apps.medical_records",
 ]
+
+# Private clinical/file storage (outside STATIC/MEDIA web roots)
+PRIVATE_MEDIA_ROOT = BASE_DIR / "private_media"
+PRIVATE_MEDIA_MAX_BYTES = 10 * 1024 * 1024
+PRIVATE_MEDIA_ALLOWED_MIME = frozenset(
+    {
+        "application/pdf",
+        "image/jpeg",
+        "image/png",
+    }
+)
 
 AUTH_USER_MODEL = "accounts.User"
 
