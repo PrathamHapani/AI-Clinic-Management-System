@@ -31,6 +31,8 @@ INSTALLED_APPS = [
     "apps.appointments",
     "apps.files",
     "apps.medical_records",
+    "apps.prescriptions",
+    "apps.ai_assistant",
 ]
 
 # Private clinical/file storage (outside STATIC/MEDIA web roots)
