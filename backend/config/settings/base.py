@@ -36,8 +36,19 @@ INSTALLED_APPS = [
     "apps.billing",
     "apps.inventory",
     "apps.pharmacy",
+    "apps.reports",
+    "apps.patient_portal",
     "apps.ai_assistant",
 ]
+
+# Notifications: fake provider + eager Celery locally (Redis on Linux prod).
+NOTIFICATION_PROVIDER = env("NOTIFICATION_PROVIDER", default="fake")
+CELERY_BROKER_URL = env("CELERY_BROKER_URL", default="memory://")
+CELERY_RESULT_BACKEND = env("CELERY_RESULT_BACKEND", default="cache+memory://")
+CELERY_TASK_ALWAYS_EAGER = env.bool("CELERY_TASK_ALWAYS_EAGER", default=True)
+CELERY_TASK_EAGER_PROPAGATES = True
+AI_PROVIDER = env("AI_PROVIDER", default="fake")
+
 
 # Private clinical/file storage (outside STATIC/MEDIA web roots)
 PRIVATE_MEDIA_ROOT = BASE_DIR / "private_media"

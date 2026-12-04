@@ -13,3 +13,12 @@ SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "same-origin"
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 X_FRAME_OPTIONS = "DENY"
+
+# CSP: tighten further when React front-end origins are known.
+SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
+CONTENT_SECURITY_POLICY = "default-src 'self'; frame-ancestors 'none'; base-uri 'self'"
+
+CELERY_TASK_ALWAYS_EAGER = False
+CELERY_BROKER_URL = env("CELERY_BROKER_URL")  # noqa: F405
+CELERY_RESULT_BACKEND = env("CELERY_RESULT_BACKEND", default=None)  # noqa: F405
+NOTIFICATION_PROVIDER = env("NOTIFICATION_PROVIDER", default="console")  # noqa: F405
