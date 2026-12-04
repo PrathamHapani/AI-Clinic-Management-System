@@ -11,6 +11,7 @@ from apps.accounts.services import client_ip
 from apps.audit.services import log_event, log_patient_record_read
 from apps.core.db import set_clinic_context
 from apps.files.models import Document
+from apps.files.scanning import get_scanner
 
 
 class FileError(Exception):
@@ -18,7 +19,6 @@ class FileError(Exception):
 
 
 def _detect_mime(filename: str, content_type: str | None) -> str:
-    # Never trust client MIME alone; use extension allow-list as a second check.
     name = (filename or "").lower()
     if name.endswith(".pdf"):
         return "application/pdf"
@@ -46,13 +46,14 @@ def store_document(
     data = upload.read()
     if len(data) > settings.PRIVATE_MEDIA_MAX_BYTES:
         raise FileError("File too large.")
-    if b".." in upload.name.encode("utf-8", errors="ignore") or "/" in upload.name or "\\" in upload.name:
-        # Keep original_name sanitized; path tricks rejected for storage_key always
-        pass
-    if ".." in upload.name or upload.name.startswith("/") or "\\" in upload.name:
-        safe_name = Path(upload.name).name
+    raw_name = getattr(upload, "name", "") or "upload.bin"
+    if ".." in raw_name or raw_name.startswith("/") or "\\" in raw_name or "/" in raw_name:
+        # Path tricks: keep only the basename; reject empty/odd names
+        safe_name = Path(raw_name.replace("\\", "/")).name
+        if not safe_name or safe_name in {".", ".."}:
+            raise FileError("Invalid file name.")
     else:
-        safe_name = Path(upload.name).name
+        safe_name = Path(raw_name).name
     mime = _detect_mime(safe_name, getattr(upload, "content_type", None))
     if mime not in settings.PRIVATE_MEDIA_ALLOWED_MIME:
         raise FileError("File type not allowed.")
@@ -60,8 +61,11 @@ def store_document(
     storage_key = f"{clinic.id}/{uuid.uuid4().hex}"
     root = Path(settings.PRIVATE_MEDIA_ROOT)
     dest = root / storage_key
+    if not str(dest.resolve()).startswith(str(root.resolve())):
+        raise FileError("Invalid storage path.")
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_bytes(data)
+    scan = get_scanner().scan(data=data, filename=safe_name, mime=mime)
     doc = Document.objects.create(
         clinic=clinic,
         created_by=actor,
@@ -73,7 +77,7 @@ def store_document(
         mime=mime,
         size=len(data),
         sha256=digest,
-        scan_status=Document.ScanStatus.CLEAN,  # stub scanner
+        scan_status=scan.status,
     )
     log_event(
         action="document.upload",
@@ -82,7 +86,7 @@ def store_document(
         entity_type="document",
         entity_id=str(doc.id),
         ip=client_ip(request) if request else None,
-        metadata={"mime": mime, "size": len(data), "kind": kind},
+        metadata={"mime": mime, "size": len(data), "kind": kind, "scan": scan.status},
     )
     return doc
 
@@ -92,11 +96,14 @@ def open_document_for_download(*, clinic, actor, document_id, request=None) -> t
     doc = Document.objects.filter(clinic=clinic, id=document_id).first()
     if doc is None:
         raise Document.DoesNotExist
+    # Fail-safe: only CLEAN is downloadable
     if doc.scan_status != Document.ScanStatus.CLEAN:
         raise FileError("Document is not available for download.")
     path = Path(settings.PRIVATE_MEDIA_ROOT) / doc.storage_key
     if not path.is_file():
         raise FileError("Stored file missing.")
+    if not str(path.resolve()).startswith(str(Path(settings.PRIVATE_MEDIA_ROOT).resolve())):
+        raise FileError("Invalid storage path.")
     log_patient_record_read(
         actor=actor,
         clinic=clinic,
