@@ -108,7 +108,9 @@ def test_receptionist_can_create_and_list(receptionist, clinic_a):
 
     listed = client.get("/api/patients/", **headers)
     assert listed.status_code == 200
-    assert len(listed.json()) == 1
+    payload = listed.json()
+    results = payload["results"] if isinstance(payload, dict) and "results" in payload else payload
+    assert len(results) == 1
     assert AuditEvent.objects.filter(action="patient.create").exists()
 
 
@@ -194,7 +196,9 @@ def test_cross_clinic_patient_invisible(
     client_b = _csrf_client()
     _login(client_b, "recv-b@example.com")
     headers_b = {**_csrf(client_b), "HTTP_X_CLINIC_ID": str(clinic_b.id)}
-    assert client_b.get("/api/patients/", **headers_b).json() == []
+    listed_b = client_b.get("/api/patients/", **headers_b).json()
+    results_b = listed_b["results"] if isinstance(listed_b, dict) and "results" in listed_b else listed_b
+    assert results_b == []
     assert (
         client_b.get(f"/api/patients/{patient_id}/", **headers_b).status_code == 404
     )

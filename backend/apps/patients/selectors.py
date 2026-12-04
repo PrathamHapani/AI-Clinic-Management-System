@@ -6,7 +6,11 @@ from apps.patients.models import Patient
 
 
 def patients_for_clinic(*, clinic) -> QuerySet[Patient]:
-    return Patient.objects.filter(clinic=clinic).order_by("full_name", "mrn")
+    return (
+        Patient.objects.filter(clinic=clinic)
+        .select_related("clinic", "created_by")
+        .order_by("full_name", "mrn")
+    )
 
 
 def get_patient(*, clinic, patient_id) -> Patient | None:

@@ -43,10 +43,19 @@ class PrescriptionListCreateView(APIView):
     permission_classes = [RxPermission]
 
     def get(self, request):
+        from apps.core.list_helpers import paginated_response
+
         set_clinic_context(request.clinic.id)
-        qs = Prescription.objects.filter(clinic=request.clinic).order_by("-created_at")
-        return Response(
-            [
+        qs = (
+            Prescription.objects.filter(clinic=request.clinic)
+            .select_related("patient", "doctor")
+            .order_by("-created_at")
+        )
+        return paginated_response(
+            request=request,
+            view=self,
+            queryset=qs,
+            serialize_many=lambda page: [
                 {
                     "id": str(p.id),
                     "number": p.number,
@@ -54,8 +63,8 @@ class PrescriptionListCreateView(APIView):
                     "patient": str(p.patient_id),
                     "issued_at": p.issued_at,
                 }
-                for p in qs
-            ]
+                for p in page
+            ],
         )
 
     def post(self, request):

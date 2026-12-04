@@ -23,13 +23,17 @@ class PatientListCreateView(APIView):
     permission_classes = [PatientAccessPermission]
 
     def get(self, request):
+        from apps.core.pagination import ClinicPageNumberPagination
+
         qs = search_patients(
             clinic=request.clinic,
             query=request.query_params.get("q", ""),
             active_only=request.query_params.get("active", "1") != "0",
         )
+        paginator = ClinicPageNumberPagination()
+        page = paginator.paginate_queryset(qs, request, view=self)
         ser = serializer_for_request(request)
-        return Response(ser(qs, many=True).data)
+        return paginator.get_paginated_response(ser(page, many=True).data)
 
     def post(self, request):
         serializer = PatientWriteSerializer(data=request.data)

@@ -58,9 +58,23 @@ class InvoiceListCreateView(APIView):
     permission_classes = [BillingAccess]
 
     def get(self, request):
+        from apps.core.list_helpers import paginated_response
+
         set_clinic_context(request.clinic.id)
-        qs = Invoice.objects.filter(clinic=request.clinic).order_by("-created_at")
-        return Response([{"id": str(i.id), "number": i.number, "status": i.status, "total": str(i.total)} for i in qs])
+        qs = (
+            Invoice.objects.filter(clinic=request.clinic)
+            .select_related("patient")
+            .order_by("-created_at")
+        )
+        return paginated_response(
+            request=request,
+            view=self,
+            queryset=qs,
+            serialize_many=lambda page: [
+                {"id": str(i.id), "number": i.number, "status": i.status, "total": str(i.total)}
+                for i in page
+            ],
+        )
 
     def post(self, request):
         set_clinic_context(request.clinic.id)

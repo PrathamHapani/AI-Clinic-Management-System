@@ -27,9 +27,18 @@ class ItemListCreateView(APIView):
     permission_classes = [InvAccess]
 
     def get(self, request):
+        from apps.core.list_helpers import paginated_response
+
         set_clinic_context(request.clinic.id)
-        qs = Item.objects.filter(clinic=request.clinic)
-        return Response([{"id": str(i.id), "sku": i.sku, "name": i.name} for i in qs])
+        qs = Item.objects.filter(clinic=request.clinic).order_by("sku")
+        return paginated_response(
+            request=request,
+            view=self,
+            queryset=qs,
+            serialize_many=lambda page: [
+                {"id": str(i.id), "sku": i.sku, "name": i.name} for i in page
+            ],
+        )
 
     def post(self, request):
         set_clinic_context(request.clinic.id)

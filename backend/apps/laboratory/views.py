@@ -83,9 +83,22 @@ class LabOrderListCreateView(APIView):
     permission_classes = [LabAccess]
 
     def get(self, request):
+        from apps.core.list_helpers import paginated_response
+
         set_clinic_context(request.clinic.id)
-        qs = LabOrder.objects.filter(clinic=request.clinic).order_by("-created_at")
-        return Response([{"id": str(o.id), "status": o.status, "patient": str(o.patient_id)} for o in qs])
+        qs = (
+            LabOrder.objects.filter(clinic=request.clinic)
+            .select_related("patient", "doctor")
+            .order_by("-created_at")
+        )
+        return paginated_response(
+            request=request,
+            view=self,
+            queryset=qs,
+            serialize_many=lambda page: [
+                {"id": str(o.id), "status": o.status, "patient": str(o.patient_id)} for o in page
+            ],
+        )
 
     def post(self, request):
         set_clinic_context(request.clinic.id)

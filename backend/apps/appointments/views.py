@@ -125,12 +125,21 @@ class AppointmentListCreateView(APIView):
     permission_classes = [AppointmentAccessPermission]
 
     def get(self, request):
+        from apps.core.list_helpers import paginated_response
+
         set_clinic_context(request.clinic.id)
-        qs = Appointment.objects.filter(clinic=request.clinic).order_by("starts_at")
+        qs = (
+            Appointment.objects.filter(clinic=request.clinic)
+            .select_related("patient", "doctor", "doctor__user")
+            .order_by("starts_at")
+        )
         doctor_id = request.query_params.get("doctor")
         if doctor_id:
             qs = qs.filter(doctor_id=doctor_id)
-        return Response(_ser(request)(qs, many=True).data)
+        ser = _ser(request)
+        return paginated_response(
+            request=request, view=self, queryset=qs, serialize_many=lambda page: ser(page, many=True).data
+        )
 
     def post(self, request):
         ser = BookAppointmentSerializer(data=request.data)
