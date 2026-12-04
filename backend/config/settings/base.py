@@ -48,6 +48,7 @@ CELERY_RESULT_BACKEND = env("CELERY_RESULT_BACKEND", default="cache+memory://")
 CELERY_TASK_ALWAYS_EAGER = env.bool("CELERY_TASK_ALWAYS_EAGER", default=True)
 CELERY_TASK_EAGER_PROPAGATES = True
 AI_PROVIDER = env("AI_PROVIDER", default="fake")
+FILE_SCANNER = env("FILE_SCANNER", default="fake")
 
 
 # Private clinical/file storage (outside STATIC/MEDIA web roots)
@@ -91,7 +92,11 @@ TEMPLATES = [
     },
 ]
 
-DATABASES = {"default": env.db("DATABASE_URL")}
+# Runtime uses DATABASE_URL (clinic_app). Migrations can switch via env flag.
+if env.bool("DJANGO_USE_MIGRATION_DATABASE", default=False):
+    DATABASES = {"default": env.db("MIGRATION_DATABASE_URL")}
+else:
+    DATABASES = {"default": env.db("DATABASE_URL")}
 DATABASES["default"]["ATOMIC_REQUESTS"] = True
 
 AUTH_PASSWORD_VALIDATORS = [
@@ -140,5 +145,7 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],
+    "DEFAULT_PAGINATION_CLASS": "apps.core.pagination.ClinicPageNumberPagination",
+    "PAGE_SIZE": 50,
     "EXCEPTION_HANDLER": "apps.audit.exception_handler.audit_exception_handler",
 }
